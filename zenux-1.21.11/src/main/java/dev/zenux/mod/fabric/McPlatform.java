@@ -227,6 +227,6 @@ public class McPlatform implements Platform {
 
    @Override
    public boolean has3d() {
-      return false;
+      return true;
    }
 }

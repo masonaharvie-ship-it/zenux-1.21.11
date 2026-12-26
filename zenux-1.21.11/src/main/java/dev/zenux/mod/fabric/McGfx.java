@@ -2,7 +2,10 @@ package dev.zenux.mod.fabric;
 
 import dev.zenux.mod.api.Gfx;
 import dev.zenux.mod.giveaway.games.Sprites;
+import dev.zenux.mod.stage.Stage;
+import java.lang.reflect.Field;
 import java.util.HashMap;
+import net.minecraft.client.gui.render.state.GuiRenderState;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -15,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
 
 public class McGfx implements Gfx {
+   private static Field renderStateField;
    private final GuiGraphics g;
    private final Minecraft mc = Minecraft.getInstance();
    private static final Map<String, ItemStack> STACKS = new HashMap<>();
@@ -130,4 +134,32 @@ public class McGfx implements Gfx {
       }
    }
 
+
+   @Override
+   public boolean can3d() {
+      return !StageRenderer.broken;
+   }
+
+   @Override
+   public boolean scene(Stage stage) {
+      if (StageRenderer.broken) return false;
+      try {
+         if (renderStateField == null) {
+            // looked up by type, because field names differ in the built game
+            for (Field f : GuiGraphics.class.getDeclaredFields()) {
+               if (f.getType() == GuiRenderState.class) {
+                  f.setAccessible(true);
+                  renderStateField = f;
+                  break;
+               }
+            }
+         }
+         ((GuiRenderState) renderStateField.get(this.g)).submitPicturesInPictureState(new StageRenderer.State(stage));
+         return true;
+      } catch (Throwable e) {
+         StageRenderer.broken = true;
+         e.printStackTrace();
+         return false;
+      }
+   }
 }

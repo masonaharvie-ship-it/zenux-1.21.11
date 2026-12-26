@@ -6,6 +6,7 @@ import dev.zenux.mod.giveaway.Entry;
 import dev.zenux.mod.giveaway.Giveaways;
 import dev.zenux.mod.profit.ProfitTracker;
 import java.util.List;
+import net.fabricmc.fabric.api.client.rendering.v1.SpecialGuiElementRegistry;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -37,6 +38,7 @@ public class ZenuxClient implements ClientModInitializer {
 
    public void onInitializeClient() {
       dev.zenux.mod.Zenux.init(new McPlatform());
+      SpecialGuiElementRegistry.register(ctx -> new StageRenderer(ctx.vertexConsumers()));
       Category cat = Category.register(Identifier.fromNamespaceAndPath("zenuxmod", "main"));
       openMenu = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.zenuxmod.menu", 75, cat));
       giveawaysKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.zenuxmod.giveaways", -1, cat));
