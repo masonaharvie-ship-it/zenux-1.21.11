@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "zenuxmod",
+  "version": "2.0.0+mc1.21.11",
+  "name": "Zenux's Mod",
+  "description": "Unofficial 1.21.11 port of Zenux's Mod, made with Zenux's permission for personal use.",
+  "authors": ["Zenux"],
+  "license": "All Rights Reserved",
+  "icon": "assets/zenuxmod/icon.png",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.zenux.mod.fabric.ZenuxClient"] },
+  "depends": { "fabricloader": ">=0.18.4", "minecraft": "1.21.11", "java": ">=21", "fabric-api": "*" }
+}
