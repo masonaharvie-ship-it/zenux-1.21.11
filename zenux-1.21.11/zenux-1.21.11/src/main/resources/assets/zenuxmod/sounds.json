@@ -1,0 +1,6 @@
+{
+  "ui.click": {"sounds": ["zenuxmod:click"]},
+  "ui.tick": {"sounds": ["zenuxmod:tick"]},
+  "ui.open": {"sounds": ["zenuxmod:open"]},
+  "ui.close": {"sounds": ["zenuxmod:close"]}
+}

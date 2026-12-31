@@ -1,0 +1,17 @@
+Winner Verification HUD update
+
+The WinnerVerification HUD has been redesigned to match the supplied purple-neon reference:
+- one translucent rounded horizontal panel
+- Minecraft player face inside a circular countdown ring
+- continuously time-derived clockwise ring progress
+- TikTok and Minecraft account lines
+- claim instruction and centered reroll visual below
+- purple glow/orbit accents and green verified state
+
+TikTok-to-Minecraft name display:
+The existing TikTok connection is observed before the original giveaway consumer polls its inbox. When a TikTok join command includes a Minecraft username, the chat author is associated with that Minecraft username for display. The queue is not consumed by the HUD and no second TikTok connection is created.
+
+The visual Reroll control is currently a visual indicator; manual reroll remains available through /giveaways reroll. Countdown duration remains configurable with /giveaways verifytime <seconds>.
+
+Build status:
+This environment does not have Gradle installed, so a new JAR has not been compiled or runtime-tested here. The GitHub Actions workflow in .github/workflows/build.yml is configured to build with Gradle 9.2.1 and Java 21.
