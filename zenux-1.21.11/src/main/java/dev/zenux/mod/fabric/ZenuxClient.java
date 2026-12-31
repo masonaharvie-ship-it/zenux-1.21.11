@@ -38,6 +38,7 @@ public class ZenuxClient implements ClientModInitializer {
 
    public void onInitializeClient() {
       dev.zenux.mod.Zenux.init(new McPlatform());
+      WinnerVerification.load();
       SpecialGuiElementRegistry.register(ctx -> new StageRenderer(ctx.vertexConsumers()));
       Category cat = Category.register(Identifier.fromNamespaceAndPath("zenuxmod", "main"));
       openMenu = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.zenuxmod.menu", 75, cat));
@@ -63,10 +64,15 @@ public class ZenuxClient implements ClientModInitializer {
             z.lose();
          }
 
+         WinnerVerification.beforeCoreTick(z.giveaways);
          z.tick();
+         WinnerVerification.afterCoreTick(z.giveaways);
       });
       HudElementRegistry.addLast(
-         Identifier.fromNamespaceAndPath("zenuxmod", "hud"), (g, delta) -> dev.zenux.mod.Zenux.get().renderHud(new McGfx(g), g.guiWidth(), g.guiHeight())
+         Identifier.fromNamespaceAndPath("zenuxmod", "hud"), (g, delta) -> {
+            dev.zenux.mod.Zenux.get().renderHud(new McGfx(g), g.guiWidth(), g.guiHeight());
+            WinnerVerification.render(g, g.guiWidth(), g.guiHeight());
+         }
       );
       ClientReceiveMessageEvents.MODIFY_GAME.register((message, overlay) -> {
          if (overlay) {
@@ -140,7 +146,16 @@ public class ZenuxClient implements ClientModInitializer {
                Giveaways gw = dev.zenux.mod.Zenux.get().giveaways;
                gw.add(StringArgumentType.getString(c, "name"), Entry.Source.MINECRAFT);
                return 1;
-            }))));
+            })))
+            .then(ClientCommandManager.literal("verifytime").then(ClientCommandManager.argument("seconds", com.mojang.brigadier.arguments.IntegerArgumentType.integer(5, 300)).executes(c -> {
+               WinnerVerification.setDuration(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "seconds"));
+               dev.zenux.mod.Zenux.get().msg("Winner verification countdown: " + WinnerVerification.durationSeconds() + "s", 0x55E6A5);
+               return 1;
+            })))
+            .then(ClientCommandManager.literal("reroll").executes(c -> {
+               WinnerVerification.manualReroll(dev.zenux.mod.Zenux.get().giveaways);
+               return 1;
+            })));
       });
       ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> dev.zenux.mod.Zenux.get().shutdown());
    }
