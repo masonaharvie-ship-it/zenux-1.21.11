@@ -16,7 +16,10 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.KeyMapping.Category;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -70,10 +73,18 @@ public class ZenuxClient implements ClientModInitializer {
       });
       HudElementRegistry.addLast(
          Identifier.fromNamespaceAndPath("zenuxmod", "hud"), (g, delta) -> {
+            WinnerVerification.beforeHud(dev.zenux.mod.Zenux.get().giveaways);
             dev.zenux.mod.Zenux.get().renderHud(new McGfx(g), g.guiWidth(), g.guiHeight());
             WinnerVerification.render(g, g.guiWidth(), g.guiHeight());
          }
       );
+      // The HUD has no cursor, so the Reroll button is clicked while chat is open.
+      ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+         if (screen instanceof ChatScreen) {
+            ScreenMouseEvents.allowMouseClick(screen).register((s, click) ->
+               !(click.button() == 0 && WinnerVerification.clickReroll(click.x(), click.y())));
+         }
+      });
       ClientReceiveMessageEvents.MODIFY_GAME.register((message, overlay) -> {
          if (overlay) {
             return message;

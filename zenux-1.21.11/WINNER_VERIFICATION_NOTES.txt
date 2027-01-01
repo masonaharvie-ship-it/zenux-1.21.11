@@ -1,13 +1,11 @@
-Winner Verification changes
+Winner Verification
 
-- Adds a small HUD card when the core giveaway system announces a new winner.
-- Default response window: 30 seconds.
-- The selected winner can type any message in the existing TikTok chat connection.
-- Matching winner messages are displayed in the card and mark the winner verified.
-- If the timer expires, the previous winner is removed from the saved entrant snapshot and the existing giveaway draw flow is restarted with the remaining entrants.
-- Manual reroll command: /giveaways reroll
-- Countdown setting command: /giveaways verifytime <seconds> (5-300)
-- Countdown setting is saved in config/zenux-winner-verification.properties.
+Code: WinnerVerification (logic), WinnerHudView (drawing/animation), WinnerHudArt (anti-aliased artwork).
+Flow: core winner reveal (3s) -> HUD + countdown -> TikTok reply = verified (fades after 12s),
+or timeout = automatic reroll. The core winners board is held back while the HUD is up.
+Reroll: open chat and click the button, or /giveaways reroll.
+Countdown: /giveaways verifytime <seconds> (5-300).
 
-Important build note:
-The source project includes zenux-core.jar instead of the core Java sources. This patch integrates through its exposed public API. The current environment did not have Gradle 9.2.1 installed and could not reach services.gradle.org, so a compiled/tested JAR could not be produced here. Build from the zenux-1.21.11 folder with Gradle 9.2.1 using `gradle build`.
+This folder (zenux-1.21.11/) is what .github/workflows/build.yml builds.
+The nested zenux-1.21.11/zenux-1.21.11 copy is NOT built.
+Font: Inter (SIL Open Font License, see assets/zenuxmod/fonts/Inter-LICENSE.txt).
