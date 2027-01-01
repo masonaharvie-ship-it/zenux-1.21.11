@@ -18,12 +18,24 @@ public class ScreenWrapper extends Screen {
       this.ui = ui;
    }
 
+   private boolean isGiveawayMenu() {
+      return this.ui.getClass().getSimpleName().equals("GiveawayMenu");
+   }
+
+   private boolean overEditButton(double x, double y) {
+      return x >= 4 && x < 106 && y >= this.height - 20 && y < this.height - 4;
+   }
+
    protected void init() {
       this.ui.init(this.width, this.height);
    }
 
    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
       this.ui.render(new McGfx(g), mouseX, mouseY, delta);
+      if (this.isGiveawayMenu()) {
+         g.fill(4, this.height - 20, 106, this.height - 4, this.overEditButton(mouseX, mouseY) ? 0xF05B34B8 : 0xE02A2448);
+         g.drawCenteredString(this.font, "Edit winner HUD", 55, this.height - 16, 0xFFFFFFFF);
+      }
       if (this.ui.closeDone() && Minecraft.getInstance().screen == this) {
          Minecraft.getInstance().setScreen(null);
       }
@@ -41,6 +53,10 @@ public class ScreenWrapper extends Screen {
    }
 
    public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {
+      if (e.button() == 0 && this.isGiveawayMenu() && this.overEditButton(e.x(), e.y())) {
+         WinnerVerification.openEditor();
+         return true;
+      }
       return this.ui.isClosing() ? true : this.ui.mouseClicked(e.x(), e.y(), e.button());
    }
 

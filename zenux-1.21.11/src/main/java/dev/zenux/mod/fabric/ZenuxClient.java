@@ -16,10 +16,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.KeyMapping.Category;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -31,6 +28,7 @@ public class ZenuxClient implements ClientModInitializer {
    private static KeyMapping giveawaysKey;
    private static KeyMapping winKey;
    private static KeyMapping loseKey;
+   private static KeyMapping editHudKey;
    private Component lastIn;
    private Component lastOut;
    private boolean lastHide;
@@ -48,6 +46,7 @@ public class ZenuxClient implements ClientModInitializer {
       giveawaysKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.zenuxmod.giveaways", -1, cat));
       winKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.zenuxmod.win", -1, cat));
       loseKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.zenuxmod.lose", -1, cat));
+      editHudKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.zenuxmod.editwinnerhud", -1, cat));
       ClientTickEvents.END_CLIENT_TICK.register(mc -> {
          dev.zenux.mod.Zenux z = dev.zenux.mod.Zenux.get();
 
@@ -67,6 +66,10 @@ public class ZenuxClient implements ClientModInitializer {
             z.lose();
          }
 
+         while (editHudKey.consumeClick()) {
+            WinnerVerification.openEditor();
+         }
+
          WinnerVerification.beforeCoreTick(z.giveaways);
          z.tick();
          WinnerVerification.afterCoreTick(z.giveaways);
@@ -78,13 +81,6 @@ public class ZenuxClient implements ClientModInitializer {
             WinnerVerification.render(g, g.guiWidth(), g.guiHeight());
          }
       );
-      // The HUD has no cursor, so the Reroll button is clicked while chat is open.
-      ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
-         if (screen instanceof ChatScreen) {
-            ScreenMouseEvents.allowMouseClick(screen).register((s, click) ->
-               !(click.button() == 0 && WinnerVerification.clickReroll(click.x(), click.y())));
-         }
-      });
       ClientReceiveMessageEvents.MODIFY_GAME.register((message, overlay) -> {
          if (overlay) {
             return message;
@@ -163,6 +159,11 @@ public class ZenuxClient implements ClientModInitializer {
                dev.zenux.mod.Zenux.get().msg("Winner verification countdown: " + WinnerVerification.durationSeconds() + "s", 0x55E6A5);
                return 1;
             })))
+            .then(ClientCommandManager.literal("edithud").executes(c -> {
+               // delayed so the closing chat screen does not replace the editor
+               dev.zenux.mod.Zenux.get().later(60L, WinnerVerification::openEditor);
+               return 1;
+            }))
             .then(ClientCommandManager.literal("reroll").executes(c -> {
                WinnerVerification.manualReroll(dev.zenux.mod.Zenux.get().giveaways);
                return 1;

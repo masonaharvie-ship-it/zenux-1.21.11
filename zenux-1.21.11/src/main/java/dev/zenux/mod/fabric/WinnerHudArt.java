@@ -15,7 +15,9 @@ import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import dev.zenux.mod.fabric.WinnerHudStyle.Slot;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -28,14 +30,17 @@ final class WinnerHudArt {
     record Box(int x, int y, int w, int h) {}
 
     static final Box PANEL = new Box(332, 250, 1010, 350);
-    static final Box FOOTER = new Box(380, 548, 912, 210);
+    static final Box FOOTER = new Box(360, 548, 952, 340);
     static final Box RING = new Box(448, 260, 320, 320);
     static final Box SPRITE = new Box(0, 0, 64, 64);
 
-    /** Centre of the whole composition, and its visible size. */
-    static final int CENTER_X = 836, CENTER_Y = 507, SIZE_W = 950, SIZE_H = 418;
+    /** Centre of the main panel (the HUD's anchor) and the size used to fit it to the screen. */
+    static final int CENTER_X = 836, CENTER_Y = 428, SIZE_W = 950, SIZE_H = 418;
     static final int FACE_X = 608, FACE_Y = 408, FACE_SIZE = 124;
-    static final int BUTTON_X = 676, BUTTON_Y = 630, BUTTON_W = 320, BUTTON_H = 86;
+    /** Area that can be grabbed in the editor. */
+    static final Box GRAB = new Box(372, 298, 950, 420);
+
+    enum State { WAITING, VERIFIED, MISSED }
 
     private static final Font BOLD = load("Inter-Bold.otf", Font.BOLD);
     private static final Font MEDIUM = load("Inter-Medium.otf", Font.PLAIN);
@@ -53,6 +58,17 @@ final class WinnerHudArt {
 
     private static Color c(int rgb, int a) {
         return new Color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a);
+    }
+
+    static int mix(int a, int b, float t) {
+        int r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+        int g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+        int bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
+        return (r << 16) | (g << 8) | bl;
+    }
+
+    static int neon(WinnerHudStyle st, State state) {
+        return st.get(state == State.VERIFIED ? Slot.VERIFIED : state == State.MISSED ? Slot.MISSED : Slot.ACCENT);
     }
 
     private static BufferedImage image(Box b, float s) {
@@ -139,9 +155,11 @@ final class WinnerHudArt {
         g.fill(text(g, font, size, value, cx - width(g, font, size, value) / 2f, baseline));
     }
 
-    static BufferedImage panel(float s, String tiktok, String minecraft, boolean verified) {
-        int neon = verified ? 0x2DEB9A : 0x8B3DFF;
-        int light = verified ? 0x8CFFD0 : 0xB983FF;
+    static BufferedImage panel(float s, WinnerHudStyle st, String tiktok, String minecraft, State state) {
+        int neon = neon(st, state);
+        int light = mix(neon, 0xFFFFFF, 0.38f);
+        int base = state == State.WAITING ? st.get(Slot.PANEL) : mix(st.get(Slot.PANEL), neon, 0.14f);
+        int alpha = Math.round(255 * st.opacity);
         BufferedImage img = image(PANEL, s);
         Graphics2D g = graphics(img, PANEL, s);
 
@@ -155,8 +173,7 @@ final class WinnerHudArt {
 
         Shape pill = new RoundRectangle2D.Float(418, 323, 856, 210, 210, 210);
         glow(g, PANEL, s, neon, 0.85f, 42, m -> { m.setStroke(stroke(12)); m.draw(pill); });
-        g.setPaint(new GradientPaint(418, 323, c(verified ? 0x0F2F36 : 0x24145C, 214),
-                1274, 533, c(verified ? 0x0B1C30 : 0x120D3E, 206)));
+        g.setPaint(new GradientPaint(418, 323, c(base, alpha), 1274, 533, c(mix(base, 0, 0.42f), alpha)));
         g.fill(pill);
         glow(g, PANEL, s, neon, 1.2f, 12, m -> { m.setStroke(stroke(2.5f)); m.draw(pill); });
         g.setPaint(new GradientPaint(418, 323, c(light, 190), 1274, 533, c(neon, 100)));
@@ -170,9 +187,9 @@ final class WinnerHudArt {
         tiktokLogo(g);
         grassBlock(g);
 
-        g.setPaint(Color.WHITE);
+        g.setPaint(c(st.get(Slot.NAME), 255));
         fitted(g, BOLD, 45, tiktok, 915, 406, 322);
-        g.setPaint(c(0x9D98BF, 255));
+        g.setPaint(c(st.get(Slot.SUBNAME), 255));
         fitted(g, MEDIUM, 40, minecraft, 915, 481, 322);
         g.dispose();
         return img;
@@ -228,86 +245,103 @@ final class WinnerHudArt {
         }
     }
 
-    /** Instruction line, side lines and the reroll button. */
-    static BufferedImage footer(float s, boolean hover) {
+    /** Everything under the panel: instruction or result, and the winner's chat. */
+    static BufferedImage footer(float s, WinnerHudStyle st, State state, String tiktok, List<String> messages) {
         BufferedImage img = image(FOOTER, s);
         Graphics2D g = graphics(img, FOOTER, s);
 
-        String a = "Type anything in ", b = "TikTok", d = " chat to claim your prize!";
-        float size = 30;
-        float wa = width(g, MEDIUM, size, a), wb = width(g, MEDIUM, size, b), wd = width(g, MEDIUM, size, d);
-        float x = CENTER_X - (wa + wb + wd) / 2f;
-        g.setPaint(c(0xD6D0F2, 255));
-        g.fill(text(g, MEDIUM, size, a, x, 593));
-        g.fill(text(g, MEDIUM, size, d, x + wa + wb, 593));
-        g.setPaint(c(0x9B4DFF, 255));
-        g.fill(text(g, MEDIUM, size, b, x + wa, 593));
+        if (state == State.MISSED) {
+            title(g, s, neon(st, state), tiktok + " DID NOT CLAIM IN TIME", 602);
+            g.dispose();
+            return img;
+        }
+        if (state == State.WAITING) {
+            String a = "Type anything in ", b = "TikTok", d = " chat to claim your prize!";
+            float size = 30;
+            float wa = width(g, MEDIUM, size, a), wb = width(g, MEDIUM, size, b), wd = width(g, MEDIUM, size, d);
+            float x = CENTER_X - (wa + wb + wd) / 2f;
+            g.setPaint(c(st.get(Slot.INSTRUCTION), 255));
+            g.fill(text(g, MEDIUM, size, a, x, 593));
+            g.fill(text(g, MEDIUM, size, d, x + wa + wb, 593));
+            g.setPaint(c(st.get(Slot.HIGHLIGHT), 255));
+            g.fill(text(g, MEDIUM, size, b, x + wa, 593));
+        } else {
+            title(g, s, neon(st, state), "VERIFIED WINNER", 595);
+        }
 
-        Shape left = new Line2D.Float(440, 672, 636, 672);
-        Shape right = new Line2D.Float(1036, 672, 1235, 672);
-        Shape button = new RoundRectangle2D.Float(BUTTON_X, BUTTON_Y, BUTTON_W, BUTTON_H, BUTTON_H, BUTTON_H);
-        glow(g, FOOTER, s, 0x8B3DFF, 1.5f, 14, m -> { m.setStroke(stroke(4)); m.draw(left); m.draw(right); });
-        glow(g, FOOTER, s, 0x8B3DFF, hover ? 1.9f : 1.15f, 30, m -> { m.setStroke(stroke(10)); m.draw(button); });
-        g.setPaint(c(0x8B45F5, 255));
-        g.setStroke(stroke(3.5f));
-        g.draw(left);
-        g.draw(right);
-        g.setPaint(new GradientPaint(0, BUTTON_Y, c(hover ? 0x3A1C8C : 0x24136A, 238),
-                0, BUTTON_Y + BUTTON_H, c(hover ? 0x2A1470 : 0x170C4C, 238)));
-        g.fill(button);
-        g.setPaint(c(hover ? 0xB47CFF : 0x8440F5, 255));
-        g.setStroke(stroke(3.5f));
-        g.draw(button);
+        List<String> lines = new ArrayList<>();
+        for (int i = messages.size() - 1; i >= 0 && lines.size() < 6; i--) {
+            List<String> wrapped = wrap(g, messages.get(i), 620);
+            if (!lines.isEmpty() && lines.size() + wrapped.size() > 6) break;
+            lines.addAll(0, wrapped);
+        }
+        int neon = neon(st, state);
+        float h = 28 + 38 * Math.max(1, lines.size());
+        Shape chat = new RoundRectangle2D.Float(500, 620, 672, h, 56, 56);
+        glow(g, FOOTER, s, neon, 0.8f, 26, m -> { m.setStroke(stroke(8)); m.draw(chat); });
+        int alpha = Math.round(255 * st.opacity);
+        g.setPaint(c(mix(st.get(Slot.PANEL), 0, 0.15f), alpha));
+        g.fill(chat);
+        g.setPaint(c(neon, 200));
+        g.setStroke(stroke(2.5f));
+        g.draw(chat);
 
-        // Refresh icon: two arcs with arrow heads.
-        g.setPaint(Color.WHITE);
-        g.setStroke(stroke(5f));
-        g.draw(new Arc2D.Float(755, 655, 36, 36, 35, 120, Arc2D.OPEN));
-        g.draw(new Arc2D.Float(755, 655, 36, 36, 215, 120, Arc2D.OPEN));
-        arrowHead(g, 790, 655, 788, 666, 777, 665);
-        arrowHead(g, 756, 691, 758, 680, 769, 681);
-
-        fitted(g, BOLD, 33, "Reroll", 818, 685, 140);
-        g.dispose();
-        return img;
-    }
-
-    private static void arrowHead(Graphics2D g, float x1, float y1, float tipX, float tipY, float x2, float y2) {
-        Path2D p = new Path2D.Float();
-        p.moveTo(x1, y1);
-        p.lineTo(tipX, tipY);
-        p.lineTo(x2, y2);
-        g.draw(p);
-    }
-
-    static BufferedImage verifiedFooter(float s, List<String> messages) {
-        BufferedImage img = image(FOOTER, s);
-        Graphics2D g = graphics(img, FOOTER, s);
-        Shape title = text(g, BOLD, 40, "VERIFIED WINNER",
-                CENTER_X - width(g, BOLD, 40, "VERIFIED WINNER") / 2f, 596);
-        glow(g, FOOTER, s, 0x2DEB9A, 1.3f, 16, m -> m.fill(title));
-        g.setPaint(c(0x7BFFC6, 255));
-        g.fill(title);
-        g.setPaint(c(0xD6D0F2, 255));
-        int row = 0;
-        for (String message : messages) {
-            String line = message.length() > 44 ? message.substring(0, 43) + "\u2026" : message;
-            centered(g, MEDIUM, 27, "\u201C" + line + "\u201D", CENTER_X, 642 + 36 * row++);
+        if (lines.isEmpty()) {
+            g.setPaint(c(st.get(Slot.CHAT), 120));
+            centered(g, MEDIUM, 27, "Waiting for " + (tiktok.length() > 26 ? "them" : tiktok) + " to chat\u2026",
+                    CENTER_X, 663);
+        } else {
+            g.setPaint(c(st.get(Slot.CHAT), 255));
+            for (int i = 0; i < lines.size(); i++) centered(g, MEDIUM, 28, lines.get(i), CENTER_X, 663 + 38 * i);
         }
         g.dispose();
         return img;
     }
 
+    private static void title(Graphics2D g, float s, int neon, String value, float baseline) {
+        float size = 40;
+        while (size > 24 && width(g, BOLD, size, value) > 900) size -= 2;
+        Shape shape = text(g, BOLD, size, value, CENTER_X - width(g, BOLD, size, value) / 2f, baseline);
+        glow(g, FOOTER, s, neon, 1.3f, 16, m -> m.fill(shape));
+        g.setPaint(c(mix(neon, 0xFFFFFF, 0.35f), 255));
+        g.fill(shape);
+    }
+
+    /** Word-wraps one chat message to at most three lines, dropping characters no font here can draw. */
+    private static List<String> wrap(Graphics2D g, String message, float max) {
+        Font fallback = new Font(Font.SANS_SERIF, Font.PLAIN, 1);
+        StringBuilder clean = new StringBuilder();
+        message.codePoints()
+                .filter(cp -> MEDIUM.canDisplay(cp) || fallback.canDisplay(cp))
+                .forEach(clean::appendCodePoint);
+        String rest = clean.toString().trim();
+        if (rest.isEmpty()) rest = "(emoji)";
+        List<String> out = new ArrayList<>();
+        while (!rest.isEmpty() && out.size() < 3) {
+            int end = rest.length();
+            while (end > 1 && width(g, MEDIUM, 28, rest.substring(0, end)) > max) end--;
+            if (end < rest.length()) {
+                int space = rest.lastIndexOf(' ', end);
+                if (space > 0) end = space;
+                else if (Character.isHighSurrogate(rest.charAt(end - 1))) end++;
+            }
+            out.add(rest.substring(0, end).trim());
+            rest = rest.substring(end).trim();
+        }
+        if (!rest.isEmpty()) out.set(2, out.get(2) + "\u2026");
+        return out;
+    }
+
     /** The countdown ring, redrawn every frame so it drains smoothly. */
-    static BufferedImage ring(float s, float progress, String label, boolean verified) {
+    static BufferedImage ring(float s, WinnerHudStyle st, float progress, String label, State state) {
         BufferedImage img = image(RING, s);
         Graphics2D g = graphics(img, RING, s);
         float cx = 608, cy = 420, r = 117;
-        int neon = verified ? 0x2DEB9A : 0x8B3DFF;
-        int light = verified ? 0x9CFFD8 : 0xC792FF;
+        int neon = neon(st, state);
+        int light = mix(neon, 0xFFFFFF, 0.45f);
+        int disc = st.get(Slot.PANEL);
 
-        g.setPaint(new GradientPaint(cx, cy - r, c(verified ? 0x103238 : 0x211257, 246),
-                cx, cy + r, c(verified ? 0x0A1C2C : 0x100A38, 246)));
+        g.setPaint(new GradientPaint(cx, cy - r, c(disc, 246), cx, cy + r, c(mix(disc, 0, 0.5f), 246)));
         g.fill(new Ellipse2D.Float(cx - r, cy - r, 2 * r, 2 * r));
         g.setPaint(c(neon, 70));
         g.setStroke(stroke(10));
@@ -329,8 +363,12 @@ final class WinnerHudArt {
             g.draw(arc);
         }
 
-        g.setPaint(Color.WHITE);
-        if (verified) {
+        if (state == State.MISSED) {
+            g.setPaint(c(light, 255));
+            g.setStroke(stroke(9));
+            g.draw(new Line2D.Float(595, 492, 621, 518));
+            g.draw(new Line2D.Float(621, 492, 595, 518));
+        } else if (state == State.VERIFIED) {
             Path2D tick = new Path2D.Float();
             tick.moveTo(589, 504);
             tick.lineTo(602, 517);
@@ -339,6 +377,7 @@ final class WinnerHudArt {
             g.setStroke(stroke(9));
             g.draw(tick);
         } else {
+            g.setPaint(c(st.get(Slot.TIMER), 255));
             centered(g, BOLD, 45, label, cx, 522);
         }
         g.dispose();

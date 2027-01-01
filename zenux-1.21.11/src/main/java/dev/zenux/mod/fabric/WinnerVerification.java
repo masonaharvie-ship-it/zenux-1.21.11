@@ -3,6 +3,7 @@ package dev.zenux.mod.fabric;
 import dev.zenux.mod.Stats;
 import dev.zenux.mod.Zenux;
 import dev.zenux.mod.api.UiScreen;
+import dev.zenux.mod.fabric.WinnerHudArt.State;
 import dev.zenux.mod.giveaway.Entry;
 import dev.zenux.mod.giveaway.Giveaways;
 import dev.zenux.mod.giveaway.LiveChat;
@@ -35,7 +36,15 @@ public final class WinnerVerification {
 
     /** How long the core's winner reveal plays before this HUD takes over from it. */
     private static final long REVEAL_MS = 3000;
-    private static final long VERIFIED_MS = 12000;
+    /** A claimed card stays this long after the winner's latest message. */
+    private static final long VERIFIED_MS = 20000;
+    private static final long MISSED_MS = 5000;
+    private static final int MAX_MESSAGES = 6;
+    private static final WinnerHudStyle style = new WinnerHudStyle();
+    private static boolean missed;
+    private static boolean canRedraw;
+    private static long missedAt;
+    private static long lastMessageAt;
     private static final long FADE_MS = 500;
     private static final Map<String, String> tiktokUsersByMinecraft = new LinkedHashMap<>();
     private static final WinnerHudView view = new WinnerHudView();
@@ -60,11 +69,20 @@ public final class WinnerVerification {
                 durationSeconds = clamp(parseInt(p.getProperty("countdownSeconds"), 30), 5, 300);
             }
         } catch (IOException ignored) {}
+        style.load(stylePath());
         initialized = true;
     }
 
     private static Path configPath() {
         return FabricLoader.getInstance().getConfigDir().resolve("zenux-winner-verification.properties");
+    }
+
+    private static Path stylePath() {
+        return FabricLoader.getInstance().getConfigDir().resolve("zenux-winner-hud.properties");
+    }
+
+    public static void openEditor() {
+        Zenux.platform().openScreen(new WinnerHudEditor(style, view, () -> style.save(stylePath())));
     }
 
     private static void save() {
@@ -95,6 +113,7 @@ public final class WinnerVerification {
         if (gw.state == Giveaways.State.ENTRY && lastState != Giveaways.State.ENTRY) {
             entrants.clear();
             tiktokUsersByMinecraft.clear();
+            canRedraw = false;
         }
         lastState = gw.state;
 
@@ -129,14 +148,14 @@ public final class WinnerVerification {
                         : line[0].equalsIgnoreCase(winner) || sanitize(line[0]).equalsIgnoreCase(winner);
                 String message = line[1].trim();
                 if (!match || message.isEmpty()) continue;
-                if (messages.isEmpty() || !messages.get(messages.size() - 1).equals(message)) {
-                    messages.add(message);
-                    if (messages.size() > 3) messages.remove(0);
-                }
+                messages.add(message);
+                if (messages.size() > MAX_MESSAGES) messages.remove(0);
+                lastMessageAt = System.currentTimeMillis();
                 if (active) {
                     active = false;
                     verified = true;
-                    verifiedAt = System.currentTimeMillis();
+                    canRedraw = false;
+                    verifiedAt = lastMessageAt;
                 }
             }
         }
@@ -161,7 +180,7 @@ public final class WinnerVerification {
             lastSeenRecord = record;
             if (record != null && gw.lastWinner != null && !gw.lastWinner.isBlank()) begin(gw.lastWinner);
         }
-        if (!active && !verified) return;
+        if (!visible()) return;
 
         // Another giveaway was started: its own HUD takes over.
         if (gw.state == Giveaways.State.ENTRY) {
@@ -176,15 +195,24 @@ public final class WinnerVerification {
             shown = true;
             shownAt = now;
             deadline = now + durationSeconds * 1000L;
-            if (verified) verifiedAt = now;
+            if (verified) verifiedAt = lastMessageAt = now;
         }
 
         if (active && now >= deadline) {
-            reroll(gw, false);
-        } else if (verified && now - verifiedAt >= VERIFIED_MS) {
+            // Nobody is redrawn automatically. /giveaways reroll stays available.
+            active = false;
+            missed = true;
+            missedAt = now;
+        } else if (verified && now - lastMessageAt >= VERIFIED_MS) {
             dismiss();
             gw.showBoard();
+        } else if (missed && now - missedAt >= MISSED_MS) {
+            dismiss();
         }
+    }
+
+    private static boolean visible() {
+        return active || verified || missed;
     }
 
     private static boolean revealOpen() {
@@ -196,41 +224,32 @@ public final class WinnerVerification {
         winner = name;
         messages.clear();
         verified = false;
+        missed = false;
         active = true;
+        canRedraw = true;
         shown = false;
         revealUntil = System.currentTimeMillis() + REVEAL_MS;
         deadline = revealUntil + durationSeconds * 1000L;
-        view.hide();
     }
 
     private static void dismiss() {
         active = false;
         verified = false;
-        view.hide();
+        missed = false;
     }
 
+    /** Command only: draws someone else while the winner is unclaimed, including after time ran out. */
     public static void manualReroll(Giveaways gw) {
-        if (gw != null && active) reroll(gw, true);
+        if (gw != null && canRedraw && gw.state == Giveaways.State.IDLE) reroll(gw);
     }
 
-    /** Left click from the chat screen. */
-    public static boolean clickReroll(double x, double y) {
-        if (!active || !shown || !view.overButton(x, y)) return false;
-        Zenux.platform().sound("ui.button.click", 0.5f, 1f);
-        manualReroll(Zenux.get().giveaways);
-        return true;
-    }
-
-    private static void reroll(Giveaways gw, boolean manual) {
+    private static void reroll(Giveaways gw) {
         if (entrants.keySet().stream().allMatch(n -> n.equals(winner))) {
             Zenux.get().msg("No other entrants to reroll.", 0xFF6B6B);
-            if (!manual) {
-                dismiss();
-                gw.showBoard();
-            }
             return;
         }
         entrants.remove(winner);
+        canRedraw = false;
         dismiss();
 
         // Back into the entry state with the remaining players, then the core draws on its next tick.
@@ -246,7 +265,7 @@ public final class WinnerVerification {
 
     /** Call before the core draws its HUD, so its winners board never sits on top of or beside this one. */
     public static void beforeHud(Giveaways gw) {
-        if (gw == null || (!active && !verified)) return;
+        if (gw == null || (!visible() && editor() == null)) return;
         try {
             if (boardUntil == null) {
                 boardUntil = Giveaways.class.getDeclaredField("boardUntil");
@@ -258,24 +277,37 @@ public final class WinnerVerification {
         }
     }
 
-    public static void render(GuiGraphics g, int width, int height) {
-        if ((!active && !verified) || !shown || revealOpen() || renderFailed) {
-            view.hide();
-            return;
-        }
-        long now = System.currentTimeMillis();
-        long left = Math.max(0L, deadline - now);
-        float progress = Math.min(1f, left / (durationSeconds * 1000f));
-        float intro = Math.min(1f, (now - shownAt) / 350f);
-        float green = verified ? Math.min(1f, (now - verifiedAt) / 450f) : 0f;
-        float alpha = verified ? Math.min(1f, Math.max(0f, (VERIFIED_MS - (now - verifiedAt)) / (float) FADE_MS)) : 1f;
+    private static WinnerHudEditor editor() {
+        return Zenux.platform().currentScreen() instanceof WinnerHudEditor e ? e : null;
+    }
 
-        String account = tiktokUsersByMinecraft.get(winner.toLowerCase(Locale.ROOT));
-        String tiktok = account == null || account.isBlank() ? winner : account;
-        if (!tiktok.startsWith("@")) tiktok = "@" + tiktok;
+    public static void render(GuiGraphics g, int width, int height) {
+        if (renderFailed) return;
+        WinnerHudEditor editor = editor();
         try {
-            view.render(g, winner, tiktok, progress, (int) Math.ceil(left / 1000.0),
-                    verified, List.copyOf(messages), alpha, intro, green);
+            if (editor != null) {
+                // The one HUD doubles as the editor's preview, with sample data.
+                State state = editor.preview;
+                view.render(g, style, state, "MasonTimmag", "@masonalt", state == State.MISSED ? 0f : 0.75f, 30,
+                        state == State.VERIFIED ? List.of("omg no way I won!!", "im here im here") : List.of(), 1f, 1f);
+                return;
+            }
+            if (!visible() || !shown || revealOpen()) return;
+
+            long now = System.currentTimeMillis();
+            long left = active ? Math.max(0L, deadline - now) : 0L;
+            float progress = Math.min(1f, left / (durationSeconds * 1000f));
+            float intro = Math.min(1f, (now - shownAt) / 350f);
+            long remaining = verified ? VERIFIED_MS - (now - lastMessageAt)
+                    : missed ? MISSED_MS - (now - missedAt) : FADE_MS;
+            float alpha = Math.max(0f, Math.min(1f, remaining / (float) FADE_MS));
+
+            String account = tiktokUsersByMinecraft.get(winner.toLowerCase(Locale.ROOT));
+            String tiktok = account == null || account.isBlank() ? winner : account;
+            if (!tiktok.startsWith("@")) tiktok = "@" + tiktok;
+            State state = verified ? State.VERIFIED : missed ? State.MISSED : State.WAITING;
+            view.render(g, style, state, winner, tiktok, progress, (int) Math.ceil(left / 1000.0),
+                    List.copyOf(messages), alpha, intro);
         } catch (RuntimeException e) {
             renderFailed = true;
             e.printStackTrace();

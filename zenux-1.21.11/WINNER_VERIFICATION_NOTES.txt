@@ -1,10 +1,15 @@
 Winner Verification
 
-Code: WinnerVerification (logic), WinnerHudView (drawing/animation), WinnerHudArt (anti-aliased artwork).
-Flow: core winner reveal (3s) -> HUD + countdown -> TikTok reply = verified (fades after 12s),
-or timeout = automatic reroll. The core winners board is held back while the HUD is up.
-Reroll: open chat and click the button, or /giveaways reroll.
+Code: WinnerVerification (logic), WinnerHudView (drawing), WinnerHudArt (artwork),
+WinnerHudEditor (move/resize/recolour), WinnerHudStyle (saved settings).
+
+Flow: core winner reveal (3s) -> HUD + countdown -> TikTok reply = verified (their chats show;
+fades 20s after the last one), or timeout = "DID NOT CLAIM IN TIME" for 5s. No automatic redraw.
+
+Edit HUD: "Edit winner HUD" button in the giveaways menu, /giveaways edithud, or bind a key.
+Redraw someone else: /giveaways reroll (while unclaimed, or after time ran out).
 Countdown: /giveaways verifytime <seconds> (5-300).
+Settings file: config/zenux-winner-hud.properties
 
 This folder (zenux-1.21.11/) is what .github/workflows/build.yml builds.
 The nested zenux-1.21.11/zenux-1.21.11 copy is NOT built.
